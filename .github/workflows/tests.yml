@@ -48,7 +48,7 @@ jobs:
       - name: Install the module and run its tests
         run: |
           python odoo/odoo-bin -d test_db --db_host localhost --db_user odoo --db_password odoo \
-            --addons-path=odoo/addons,odoo/odoo/addons,addons \
-            -i ai_bot_for_odoo16 --test-enable --test-tags /ai_bot_for_odoo16 \
+            --addons-path=odoo/addons,odoo/odoo/addons,addons,addons/ai_bot_for_odoo16/ci \
+            -i ai_bot_for_odoo16,library_stub --test-enable --test-tags /ai_bot_for_odoo16 \
             --stop-after-init --log-level=test 2>&1 | tee odoo.log
           grep -q " 0 failed, 0 error(s) of " odoo.log

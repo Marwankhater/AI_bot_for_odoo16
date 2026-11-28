@@ -206,3 +206,71 @@ class TestMailBot(TransactionCase):
         search = {"action": "search_product", "name": "Sales"}
         answers = self._chat(self.salesman, "do we have sales book?", model_replies=[search])
         self.assertIn("Sales Book", answers[-1])
+
+
+@tagged("post_install", "-at_install")
+class TestLibrary(TransactionCase):
+    """Books and authors: matched before the summary, saved on the id the summary shows."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env["ir.config_parameter"].sudo().set_param("ai_bot.groq_api_key", "test-key")
+        cls.librarian = new_test_user(cls.env, login="bot_librarian", groups="base.group_user")
+        cls.taha = cls.env["library.author"].create({"name": "Taha Hussein", "phone": "0100"})
+        cls.book = cls.env["library.book"].create({"name": "Al-Ayyam", "author_id": cls.taha.id, "price": 150})
+
+    _chat = TestMailBot._chat
+
+    def test_new_book_goes_to_the_author_shown_in_the_summary(self):
+        create = {"action": "confirm_pending", "operation": "create_book",
+                  "data": {"name": "Adeeb", "author_name": "taha husein", "price": 200}}
+        answers = self._chat(self.librarian, "add book Adeeb by taha husein", model_replies=[create])
+        shown = logic.parse_confirmation(answers[-1])["data"]
+        self.assertEqual(shown["author_name"], "Taha Hussein", "the real name, not what was typed")
+        self.assertEqual(shown["author_id"], self.taha.id)
+        # A closer spelling added after the summary must not change where the book goes.
+        self.env["library.author"].create({"name": "Taha Husein"})
+        self._chat(self.librarian, "نعم")
+        book = self.env["library.book"].search([("name", "=", "Adeeb")])
+        self.assertEqual(book.author_id, self.taha)
+
+    def test_update_changes_the_author_shown(self):
+        update = {"action": "confirm_pending", "operation": "update_author",
+                  "data": {"name": "taha", "phone": "0199"}}
+        answers = self._chat(self.librarian, "change taha's phone to 0199", "نعم", model_replies=[update])
+        self.assertEqual(self.taha.phone, "0199", answers)
+
+    def test_update_book_uses_the_book_id(self):
+        update = {"action": "confirm_pending", "operation": "update_book",
+                  "data": {"name": "al ayam", "stock": 9}}
+        answers = self._chat(self.librarian, "al ayam stock 9", model_replies=[update])
+        self.assertEqual(logic.parse_confirmation(answers[-1])["data"]["book_id"], self.book.id)
+        self._chat(self.librarian, "نعم")
+        self.assertEqual(self.book.stock, 9)
+
+    def test_an_author_deleted_after_the_summary_is_not_used(self):
+        other = self.env["library.author"].create({"name": "Naguib Mahfouz"})
+        update = {"action": "confirm_pending", "operation": "update_author",
+                  "data": {"name": "Naguib Mahfouz", "phone": "0111"}}
+        self._chat(self.librarian, "naguib phone 0111", model_replies=[update])
+        other.unlink()
+        answers = self._chat(self.librarian, "نعم")
+        self.assertIn("مفيش حاجة اتحفظت", answers[-1])
+
+    def test_two_similar_authors_lead_to_a_question(self):
+        self.env["library.author"].create({"name": "Mohamed Salah"})
+        self.env["library.author"].create({"name": "Mohamed Saleh"})
+        update = {"action": "confirm_pending", "operation": "update_author",
+                  "data": {"name": "Mohamed Sal", "phone": "0122"}}
+        answers = self._chat(self.librarian, "mohamed sal phone 0122", model_replies=[update])
+        self.assertNotIn(logic.CONFIRM_MARKER, answers[-1])
+        self.assertIn("Mohamed Salah", answers[-1])
+        self.assertIn("Mohamed Saleh", answers[-1])
+
+    def test_an_id_from_the_model_is_ignored(self):
+        other = self.env["library.author"].create({"name": "Ahmed Shawky"})
+        create = {"action": "confirm_pending", "operation": "create_book",
+                  "data": {"name": "Poems", "author_name": "Taha Hussein", "author_id": other.id}}
+        answers = self._chat(self.librarian, "add Poems by Taha", model_replies=[create])
+        self.assertEqual(logic.parse_confirmation(answers[-1])["data"]["author_id"], self.taha.id)

@@ -24,6 +24,9 @@ spec.loader.exec_module(logic)
                              "qty": 10, "price": 12.345, "untaxed": 123.45, "total": 141.968}),
         ("create_purchase", {"partner_name": "Supplier X", "product_name": "Paper", "qty": 10, "price": 12.5}),
         ("create_customer", {"name": "Ahmed", "email": "ahmed@example.com"}),
+        ("update_author", {"name": "Samer Samir", "author_id": 12, "phone": "01099999999"}),
+        ("create_book", {"name": "الإسكندراني", "author_name": "سامر سمير", "author_id": 4, "price": 1200}),
+        ("update_book", {"name": "Sales 101", "book_id": 31, "author_name": "Samer", "author_id": 4, "stock": 7}),
     ],
 )
 def test_summary_reads_back_exactly_what_it_shows(operation, data):

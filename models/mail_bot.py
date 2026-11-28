@@ -19,6 +19,10 @@ GROQ_MODEL = "llama-3.3-70b-versatile"
 HISTORY_MESSAGES = 14
 LIBRARY_PRODUCT_CODE = "LIBRARY_QUOTATION_ITEM"
 ORDER_MODELS = {"create_quotation": "sale.order", "create_purchase": "purchase.order"}
+# Library changes whose author or book is matched before the summary and saved by id.
+LIBRARY_LOOKUPS = ("update_author", "create_book", "update_book")
+LIBRARY_MISSING = "موديول المكتبة مش متسطب، فمقدرش أعمل مؤلفين أو كتب."
+STALE_LIBRARY_SUMMARY = "المؤلف أو الكتاب اللي في الملخص مبقاش موجود أو متاح ليك، ومفيش حاجة اتحفظت. ابعت الطلب تاني."
 
 SYSTEM_PROMPT = """أنت مساعد شاطر مدمج في نظام Odoo. اسمك "Mario" 😄
 
@@ -219,6 +223,30 @@ class MailBot(models.AbstractModel):
             return missing
         if operation in ORDER_MODELS:
             return self._order_confirmation(operation, data)
+        if operation in LIBRARY_LOOKUPS:
+            return self._library_confirmation(operation, data)
+        return logic.format_confirmation(operation, data)
+
+    def _library_confirmation(self, operation, data):
+        """Find the author or book first, so the summary shows the record a yes will save on."""
+        if "library.author" not in self.env:
+            return LIBRARY_MISSING
+        data = dict(data)
+        if operation == "update_author":
+            author, options = self._find("library.author", data["name"])
+            if not author:
+                return self._not_found_reply("المؤلف", data["name"], None, options)
+            data.update(name=author.name, author_id=author.id)
+        if operation == "update_book":
+            book, options = self._find("library.book", data["name"])
+            if not book:
+                return self._not_found_reply("الكتاب", data["name"], None, options)
+            data.update(name=book.name, book_id=book.id)
+        if data.get("author_name"):
+            author, options = self._find("library.author", data["author_name"])
+            if not author:
+                return self._not_found_reply("المؤلف", data["author_name"], None, options)
+            data.update(author_name=author.name, author_id=author.id)
         return logic.format_confirmation(operation, data)
 
     def _order_confirmation(self, operation, data):
@@ -319,8 +347,8 @@ class MailBot(models.AbstractModel):
 
     def _execute(self, pending):
         operation, data = pending["operation"], pending["data"]
-        if operation in ("create_author", "update_author", "create_book", "update_book") and "library.author" not in self.env:
-            return "موديول المكتبة مش متسطب، فمقدرش أعمل مؤلفين أو كتب."
+        if operation in ("create_author", *LIBRARY_LOOKUPS) and "library.author" not in self.env:
+            return LIBRARY_MISSING
         missing = logic.missing_data_message(operation, data)
         if missing:
             return missing
@@ -384,10 +412,15 @@ class MailBot(models.AbstractModel):
         )
         return f"تمام! المؤلف اتضاف ✅\n👤 {author.name}\n📞 {author.phone or '—'}\n📧 {author.email or '—'}"
 
+    def _library_record(self, model, record_id):
+        """The author or book the summary showed, by id. Raises if it is gone, so nothing is saved."""
+        record = self._confirmed_record(model, record_id) if record_id else None
+        if not record:
+            raise UserError(STALE_LIBRARY_SUMMARY)
+        return record
+
     def _update_author(self, data):
-        author = self._best_match("library.author", data["name"])
-        if not author:
-            return f"مش لاقي مؤلف اسمه \"{data['name']}\"."
+        author = self._library_record("library.author", data.get("author_id"))
         vals = {k: data[f] for k, f in (("name", "new_name"), ("phone", "phone"), ("email", "email")) if data.get(f)}
         author.write(vals)
         return f"تم التعديل ✅\n👤 {author.name}\n📞 {author.phone or '—'}\n📧 {author.email or '—'}"
@@ -404,10 +437,7 @@ class MailBot(models.AbstractModel):
             if data.get(field):
                 vals[field] = data[field]
         if data.get("author_name"):
-            author = self._best_match("library.author", data["author_name"])
-            if not author:
-                raise UserError(f"مش لاقي مؤلف اسمه \"{data['author_name']}\"")
-            vals["author_id"] = author.id
+            vals["author_id"] = self._library_record("library.author", data.get("author_id")).id
         return vals
 
     def _create_book(self, data):
@@ -415,9 +445,7 @@ class MailBot(models.AbstractModel):
         return f"تمام! الكتاب اتضاف ✅\n📚 {book.name}\n👤 {book.author_id.name or '—'}\n💰 {book.price:.0f} جنيه"
 
     def _update_book(self, data):
-        book = self._best_match("library.book", data["name"])
-        if not book:
-            return f"مش لاقي كتاب اسمه \"{data['name']}\"."
+        book = self._library_record("library.book", data.get("book_id"))
         book.write(self._book_vals(data))
         return f"تم التعديل ✅\n📚 {book.name}\n👤 {book.author_id.name or '—'}\n💰 {book.price:.0f} جنيه"
 

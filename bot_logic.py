@@ -6,6 +6,8 @@ it is exactly what gets saved when the user says yes. `format_confirmation` writ
 
 For orders the summary carries the id of the customer and product that were matched, so a yes
 saves the order on exactly the records that were shown, and the totals Odoo computed for it.
+Library changes work the same way: the author or book being changed, and the author a book is
+linked to, are matched before the summary and saved by the id it shows.
 """
 
 import json
@@ -27,10 +29,12 @@ OPERATION_LABELS = {
 
 FIELD_LABELS = {
     "name": "👤 الاسم",
+    "book_id": "🔖 رقم الكتاب",
     "new_name": "👤 الاسم الجديد",
     "phone": "📞 التليفون",
     "email": "📧 الإيميل",
     "author_name": "👤 المؤلف",
+    "author_id": "🔖 رقم المؤلف",
     "partner_name": "👤 العميل",
     "partner_id": "🔖 رقم العميل",
     "product_name": "📦 المنتج",
@@ -45,7 +49,7 @@ FIELD_LABELS = {
 }
 NUMERIC_FIELDS = {"qty", "price", "untaxed", "total", "stock"}
 MONEY_FIELDS = {"price", "untaxed", "total"}
-ID_FIELDS = {"partner_id", "product_id"}
+ID_FIELDS = {"partner_id", "product_id", "author_id", "book_id"}
 # Worked out by the system for the summary, never taken from the model.
 COMPUTED_FIELDS = {"untaxed", "total"}
 

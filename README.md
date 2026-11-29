@@ -50,6 +50,7 @@ The parts that took the most work:
 - The model has to answer in JSON. The module parses it, checks the required fields and asks for anything missing instead of creating half-empty records.
 - The model never writes anything. Every create or update is shown as a summary first. When the user answers yes, the module reads the data back from that summary and saves exactly that, so what was confirmed is what gets saved.
 - For quotations and purchase orders the customer and product are looked up before the summary is built. The summary shows the record that was found, with its real name, its id and a phone or reference, and the yes saves the order on that id. If two records match about equally well (two "Mohamed ..." customers, say), the bot asks which one instead of guessing.
+- Library changes work the same way: the author or book being changed, and the author a new book is linked to, are matched before the summary, shown with their id, and saved on that id. A record deleted between the summary and the yes is refused, and nothing is saved.
 - The price, the amount before tax and the total with tax in the summary are computed by Odoo itself (pricelist, product taxes, fiscal position) on an unsaved order. If the total would come out different at save time, nothing is saved and a fresh summary is shown.
 - Everything runs as the user who wrote the message, with their own access rights. Someone who cannot create a quotation in the Sales app cannot create one by asking the bot.
 - Name lookup is fuzzy (`difflib`, threshold 0.62), so "مروان" still finds "Marwan Ashraf".
@@ -164,7 +165,7 @@ OdooBot:          تم التعديل ✅
 | Context | last 14 messages |
 | Name matching | `difflib.SequenceMatcher` (score ≥ 0.62) |
 | Writes | Odoo ORM as the current user, inside a savepoint |
-| Tests | 56 logic tests and 19 Odoo integration tests, run on every push |
+| Tests | 59 logic tests and 25 Odoo integration tests, run on every push |
 | Config | Settings > AI Bot (Groq), or `GROQ_API_KEY` |
 
 The module only inherits `mail.bot`. No core files are touched, so uninstalling it leaves nothing behind.
@@ -231,8 +232,10 @@ odoo-bin -d test_db -i ai_bot_for_odoo16 --test-tags /ai_bot_for_odoo16 --stop-a
 The Odoo tests check the things that matter most: nothing is created before a yes, a "no" cancels,
 a model reply asking to execute still produces a summary, names are saved as typed, two similar
 customers lead to a question, a confirmed quotation goes to the customer id that was shown, the
-total in the summary equals the saved order total, and users without Sales or Contacts rights are refused. Both suites run on every push
-(`.github/workflows/tests.yml`).
+total in the summary equals the saved order total, users without Sales or Contacts rights are refused,
+and books and authors are saved on the record the summary showed. CI installs a minimal stand-in for
+the library module (`ci/library_stub`) so the book and author paths run inside Odoo too. Both suites
+run on every push (`.github/workflows/tests.yml`).
 
 ## Why Groq and LLaMA
 

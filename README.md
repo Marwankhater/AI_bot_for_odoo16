@@ -165,7 +165,7 @@ OdooBot:          تم التعديل ✅
 | Context | last 14 messages |
 | Name matching | `difflib.SequenceMatcher` (score ≥ 0.62) |
 | Writes | Odoo ORM as the current user, inside a savepoint |
-| Tests | 59 logic tests and 25 Odoo integration tests, run on every push |
+| Tests | 59 logic tests and 44 Odoo integration tests (19 of them on security), run on every push |
 | Config | Settings > AI Bot (Groq), or `GROQ_API_KEY` |
 
 The module only inherits `mail.bot`. No core files are touched, so uninstalling it leaves nothing behind.
@@ -236,6 +236,16 @@ total in the summary equals the saved order total, users without Sales or Contac
 and books and authors are saved on the record the summary showed. CI installs a minimal stand-in for
 the library module (`ci/library_stub`) so the book and author paths run inside Odoo too. Both suites
 run on every push (`.github/workflows/tests.yml`).
+
+`tests/test_security.py` checks that the bot never does or sees more than the user it answers:
+
+- A user of company A cannot find, quote on or change company B's customers, products, books or
+  authors, even with B's record ids in a forged summary (record rules, `ir.rule`).
+- A user who can read quotations but has no create right cannot create one (`ir.model.access`).
+- Read and write rights are checked apart: read-only users can search books but not add or change them.
+- No superuser path: the only `sudo()` in the bot reads the API key, and orders are created as the user.
+- Every operation shows a summary and saves nothing until the user's own yes to the latest summary.
+- Refusals and failures are logged with the user id only; no record data in the log or the chat reply.
 
 ## Why Groq and LLaMA
 

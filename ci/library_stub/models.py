@@ -8,6 +8,7 @@ class LibraryAuthor(models.Model):
     name = fields.Char(required=True)
     phone = fields.Char()
     email = fields.Char()
+    company_id = fields.Many2one("res.company")
 
 
 class LibraryBook(models.Model):
@@ -20,3 +21,4 @@ class LibraryBook(models.Model):
     stock = fields.Integer()
     rating = fields.Char()
     state = fields.Char()
+    company_id = fields.Many2one("res.company")

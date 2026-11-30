@@ -130,11 +130,14 @@ class MailBot(models.AbstractModel):
             with self.env.cr.savepoint():
                 return action()
         except AccessError:
+            # Only the user id: Odoo's message names the records the user was not allowed to see.
+            _logger.warning("AI bot action refused for user %s: access denied", self.env.uid)
             return "مش مسموحلك تعمل ده بالصلاحيات اللي معاك."
         except (UserError, ValidationError) as error:
+            _logger.warning("AI bot action refused for user %s: %s", self.env.uid, type(error).__name__)
             return f"Odoo رفض العملية: {error.args[0] if error.args else error}"
         except Exception:
-            _logger.exception("AI bot action failed")
+            _logger.exception("AI bot action failed for user %s", self.env.uid)
             return "حصلت مشكلة وأنا بنفذ، ومفيش حاجة اتحفظت."
 
     # Conversation ------------------------------------------------------------------------

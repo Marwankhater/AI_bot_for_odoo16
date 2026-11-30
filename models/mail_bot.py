@@ -149,7 +149,7 @@ class MailBot(models.AbstractModel):
         odoobot = self._odoobot_partner_id()
         messages = record.message_ids.filtered(
             lambda m: m.message_type == "comment" and m.body
-        ).sorted("date")[-HISTORY_MESSAGES:]
+        ).sorted(lambda m: (m.date, m.id))[-HISTORY_MESSAGES:]
         history = []
         for msg in messages:
             content = _message_text(msg.body)
@@ -160,9 +160,10 @@ class MailBot(models.AbstractModel):
     def _last_confirmation(self, record):
         """The operation in the bot's most recent message, if that message is a summary awaiting a yes."""
         odoobot = self._odoobot_partner_id()
+        # Messages from the same second share a date; the id keeps them in the order they were posted.
         bot_messages = record.message_ids.filtered(
             lambda m: m.message_type == "comment" and m.body and m.author_id.id == odoobot
-        ).sorted("date")
+        ).sorted(lambda m: (m.date, m.id))
         if not bot_messages:
             return None
         return logic.parse_confirmation(_message_text(bot_messages[-1].body))

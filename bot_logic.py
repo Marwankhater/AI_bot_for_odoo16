@@ -11,8 +11,11 @@ linked to, are matched before the summary and saved by the id it shows.
 """
 
 import json
+import logging
 import re
 from difflib import SequenceMatcher
+
+_logger = logging.getLogger(__name__)
 
 CONFIRM_FOOTER = "تأكد وأكمل؟ (نعم / لا)"
 CONFIRM_MARKER = "تأكد وأكمل؟"
@@ -89,7 +92,7 @@ def simplify_for_lookup(text):
     return " ".join(text.split())
 
 
-def name_score(lookup, candidate):
+def name_score(lookup, candidate) -> float:
     """How well a typed name matches a record name, from 0 to 1."""
     lookup, candidate = simplify_for_lookup(lookup), simplify_for_lookup(candidate)
     if not lookup or not candidate:
@@ -112,7 +115,7 @@ def rank_matches(lookup, candidates, key=lambda c: c, threshold=MATCH_THRESHOLD)
     return sorted((pair for pair in scored if pair[0] >= threshold), key=lambda pair: -pair[0])
 
 
-def pick_match(ranked, margin=AMBIGUITY_MARGIN):
+def pick_match(ranked, margin=AMBIGUITY_MARGIN) -> tuple[object, list]:
     """(match, close_ones) from `rank_matches` output.
 
     One exact name wins. Otherwise the best one wins only if nothing else is within `margin`
@@ -139,7 +142,7 @@ def extract_quantity(text):
 
 # Replies from the model ----------------------------------------------------------------------
 
-def parse_model_json(raw_text):
+def parse_model_json(raw_text) -> dict | None:
     """The JSON object in a model reply, tolerating code fences and text around it. None if absent."""
     if not raw_text:
         return None
@@ -147,7 +150,8 @@ def parse_model_json(raw_text):
     for candidate in (text, *(m.group(0) for m in [re.search(r"\{.*\}", text, re.DOTALL)] if m)):
         try:
             value = json.loads(candidate)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as error:
+            _logger.debug("not valid JSON, trying next candidate: %s", error)
             continue
         if isinstance(value, dict):
             return value
@@ -171,7 +175,7 @@ def _positive(value):
         return False
 
 
-def missing_fields(operation, data):
+def missing_fields(operation, data) -> list[str]:
     data = data or {}
     missing = []
     if operation in ("create_quotation", "create_purchase"):
@@ -247,7 +251,7 @@ def _format_value(key, value):
     return " ".join(str(value).splitlines())
 
 
-def format_confirmation(operation, data, extra_lines=(), details=None):
+def format_confirmation(operation, data, extra_lines=(), details=None) -> str:
     """The summary shown before any write. Only known fields with a value are listed.
 
     `details` maps a field to text shown after its value (a phone number next to a customer id,
@@ -265,7 +269,7 @@ def format_confirmation(operation, data, extra_lines=(), details=None):
     return "\n".join(lines)
 
 
-def parse_confirmation(text):
+def parse_confirmation(text) -> dict | None:
     """Read a summary written by `format_confirmation` back into {operation, data}.
 
     Returns None for anything that is not a complete summary, so a reply can only ever confirm

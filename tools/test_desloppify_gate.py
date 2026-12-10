@@ -1,13 +1,15 @@
 """The desloppify gate can fail: a new finding fails it, moved lines and fixes do not."""
 
 import collections
+import importlib.util
 import json
-import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-from desloppify_gate import compare, open_findings  # noqa: E402
+_spec = importlib.util.spec_from_file_location("desloppify_gate", Path(__file__).parent / "desloppify_gate.py")
+_gate = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_gate)
+compare, open_findings = _gate.compare, _gate.open_findings
 
 
 def state(*keys, status="open"):

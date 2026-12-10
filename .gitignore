@@ -9,3 +9,7 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# desloppify local state (the baseline it is checked against is committed)
+.desloppify/
+scorecard.png

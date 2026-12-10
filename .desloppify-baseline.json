@@ -1,17 +1,10 @@
 {
- "dict_keys::models/mail_bot.py::overwritten_key::data::author_id": 1,
  "orphaned::__manifest__.py": 1,
  "orphaned::ci/library_stub/__manifest__.py": 1,
  "orphaned::tools/desloppify_gate.py": 1,
  "responsibility_cohesion::bot_logic.py": 1,
  "smells::__manifest__.py::hardcoded_url": 1,
- "smells::bot_logic.py::annotation_quality": 1,
  "smells::bot_logic.py::high_cyclomatic_complexity": 1,
- "smells::bot_logic.py::silent_except": 1,
  "smells::models/mail_bot.py::high_cyclomatic_complexity": 1,
- "smells::tools/desloppify_gate.py::annotation_quality": 1,
- "smells::tools/desloppify_gate.py::sys_exit_in_library": 1,
- "smells::tools/desloppify_gate.py::unsafe_file_write": 1,
- "smells::tools/test_desloppify_gate.py::import_path_mutation": 1,
  "structural::models/mail_bot.py": 1
 }

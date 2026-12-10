@@ -237,10 +237,7 @@ class MailBot(models.AbstractModel):
             return LIBRARY_MISSING
         data = dict(data)
         if operation == "update_author":
-            author, options = self._find("library.author", data["name"])
-            if not author:
-                return self._not_found_reply("المؤلف", data["name"], None, options)
-            data.update(name=author.name, author_id=author.id)
+            return self._update_author_confirmation(data)
         if operation == "update_book":
             book, options = self._find("library.book", data["name"])
             if not book:
@@ -252,6 +249,13 @@ class MailBot(models.AbstractModel):
                 return self._not_found_reply("المؤلف", data["author_name"], None, options)
             data.update(author_name=author.name, author_id=author.id)
         return logic.format_confirmation(operation, data)
+
+    def _update_author_confirmation(self, data):
+        author, options = self._find("library.author", data["name"])
+        if not author:
+            return self._not_found_reply("المؤلف", data["name"], None, options)
+        data.update(name=author.name, author_id=author.id)
+        return logic.format_confirmation("update_author", data)
 
     def _order_confirmation(self, operation, data):
         """Find the customer and product first, so the summary shows the records a yes will use."""

@@ -1,0 +1,10 @@
+{
+ "orphaned::__manifest__.py": 1,
+ "orphaned::ci/library_stub/__manifest__.py": 1,
+ "orphaned::tools/desloppify_gate.py": 1,
+ "responsibility_cohesion::bot_logic.py": 1,
+ "smells::__manifest__.py::hardcoded_url": 1,
+ "smells::bot_logic.py::high_cyclomatic_complexity": 1,
+ "smells::models/mail_bot.py::high_cyclomatic_complexity": 1,
+ "structural::models/mail_bot.py": 1
+}

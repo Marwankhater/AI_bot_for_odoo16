@@ -10,7 +10,7 @@ An Odoo 16 module that replaces the Discuss bot with a model that reads the conv
 the work in the ERP: it adds or changes authors and books, creates quotations and purchase orders,
 and adds customers. Nothing is written until you confirm a summary of exactly what will be saved.
 
-Part of my portfolio: [AI systems on my site](https://marwankhater.github.io/#code).
+Case study: [a chat bot that writes in Odoo only after you confirm it](https://marwankhater.github.io/case-studies/odoo-bot/). Also on [AI systems on my site](https://marwankhater.github.io/#code).
 
 ## How it works
 

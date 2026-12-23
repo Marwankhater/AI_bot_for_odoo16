@@ -18,8 +18,6 @@ authors, books, quotations, purchase orders and customers.
 
 </div>
 
-<!-- TODO: add a short demo gif (docs/demo.gif) -->
-
 ## Why I built it
 
 The built-in OdooBot is basically a scripted FAQ. It can't understand a normal sentence and it

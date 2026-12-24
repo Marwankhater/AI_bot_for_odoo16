@@ -9,6 +9,7 @@ import inspect
 import re
 from unittest.mock import patch
 
+from odoo.exceptions import AccessError
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import TransactionCase
 
@@ -29,11 +30,20 @@ def _company_rule(env, model):
     })
 
 
+def _store(case, user, operation, data):
+    channel = case._channel(user)
+    channel.env["mail.bot.pending"].create(
+        {"res_model": "mail.channel", "res_id": channel.id, "operation": operation, "data": data}
+    )
+
+
 @tagged("post_install", "-at_install")
 class TestCompanyIsolation(TransactionCase):
     """A user of company A cannot read, match, quote on or change records of company B through the bot."""
 
     _chat = TestMailBot._chat
+    _channel = TestMailBot._channel
+    _pending = TestMailBot._pending
 
     @classmethod
     def setUpClass(cls):
@@ -62,6 +72,11 @@ class TestCompanyIsolation(TransactionCase):
             {"name": "Hidden Book", "author_id": cls.author_b.id, "price": 80, "stock": 4, "company_id": cls.company_b.id}
         )
 
+    def _yes_on(self, user, operation, data):
+        """A yes on a stored action the user's rights do not allow: execution must refuse it."""
+        _store(self, user, operation, data)
+        return self._chat(user, "نعم")
+
     def _orders(self):
         return self.env["sale.order"].search_count([])
 
@@ -89,10 +104,10 @@ class TestCompanyIsolation(TransactionCase):
         quote = {"action": "confirm_pending", "operation": "create_quotation",
                  "data": {"partner_name": "Alpha Traders", "product_name": "Desk Lamp", "qty": 1}}
         answers = self._chat(self.user_a, "quote alpha traders", model_replies=[quote])
-        shown = logic.parse_confirmation(answers[-1])
+        shown = self._pending(self.user_a).data
         # Either the own-company customer is matched, or nothing; never the other company's.
         if shown:
-            self.assertEqual(shown["data"]["partner_id"], self.partner_a.id)
+            self.assertEqual(shown["partner_id"], self.partner_a.id)
         self.assertNotRegex(answers[-1], rf"#{self.partner_b.id}")
         self.assertNotIn("0109999", answers[-1])
 
@@ -106,19 +121,17 @@ class TestCompanyIsolation(TransactionCase):
         self.assertNotIn("Alpha Traders", answers[-1])
         self.assertEqual(self._orders(), before)
 
-    def test_a_forged_summary_with_the_other_company_ids_saves_nothing(self):
+    def test_stored_ids_of_the_other_company_save_nothing(self):
         data = {"partner_name": "Alpha Traders", "partner_id": self.partner_b.id, "product_name": "Desk Lamp Pro",
                 "product_id": self.product_b.id, "qty": 1, "price": 900.0, "total": 900.0}
-        forged = {"action": "chat", "message": logic.format_confirmation("create_quotation", data)}
         before = self._orders()
-        answers = self._chat(self.user_a, "quote", "نعم", model_replies=[forged])
+        answers = self._yes_on(self.user_a, "create_quotation", data)
         self.assertIn(REFUSED, answers[-1])
         self.assertEqual(self._orders(), before)
 
-    def test_a_forged_summary_cannot_change_the_other_company_book(self):
+    def test_a_stored_id_cannot_change_the_other_company_book(self):
         data = {"name": "Hidden Book", "book_id": self.book_b.id, "stock": 99}
-        forged = {"action": "chat", "message": logic.format_confirmation("update_book", data)}
-        answers = self._chat(self.user_a, "stock 99", "نعم", model_replies=[forged])
+        answers = self._yes_on(self.user_a, "update_book", data)
         self.assertIn(REFUSED, answers[-1])
         self.assertEqual(self.book_b.stock, 4)
 
@@ -128,6 +141,8 @@ class TestRightsAndConfirmation(TransactionCase):
     """Access rights on create and write, read and write checked apart, the yes, the log, no sudo."""
 
     _chat = TestMailBot._chat
+    _channel = TestMailBot._channel
+    _pending = TestMailBot._pending
 
     @classmethod
     def setUpClass(cls):
@@ -183,8 +198,8 @@ class TestRightsAndConfirmation(TransactionCase):
         self.assertNotIn(logic.CONFIRM_MARKER, answers[-1])
         data = {"partner_name": "Mohamed Samir", "partner_id": self.customer.id, "product_name": "Sales Book",
                 "product_id": self.product.id, "qty": 1, "price": 520.0, "total": 520.0}
-        forged = {"action": "chat", "message": logic.format_confirmation("create_quotation", data)}
-        answers = self._chat(self.sales_reader, "quote", "نعم", model_replies=[forged])
+        _store(self, self.sales_reader, "create_quotation", data)
+        answers = self._chat(self.sales_reader, "نعم")
         self.assertIn(REFUSED, answers[-1])
         self.assertEqual(self.env["sale.order"].search_count([]), before)
 
@@ -264,6 +279,25 @@ class TestRightsAndConfirmation(TransactionCase):
         chat = {"action": "chat", "message": "تمام"}
         self._chat(self.power_user, typed, "نعم", model_replies=[chat, chat])
         self.assertFalse(self.env["res.partner"].search([("name", "=", "Typed Co")]))
+
+    def test_a_pending_action_belongs_to_its_user(self):
+        create = {"action": "confirm_pending", "operation": "create_customer", "data": {"name": "Mine Co", "phone": "1"}}
+        self._chat(self.power_user, "add Mine Co", model_replies=[create])
+        row = self._pending(self.power_user)
+        self.assertEqual(len(row), 1)
+        theirs = self.env["mail.bot.pending"].with_user(self.editor)
+        self.assertFalse(theirs.search([]))
+        with self.assertRaises(AccessError):
+            row.with_user(self.editor).read(["data"])
+        with self.assertRaises(AccessError):
+            row.with_user(self.editor).unlink()
+        with self.assertRaises(AccessError):
+            theirs.create({"user_id": self.power_user.id, "res_model": "res.partner", "res_id": 1, "operation": "x"})
+        with self.assertRaises(AccessError):
+            row.with_user(self.power_user).write({"operation": "create_author"})
+        self._chat(self.editor, "نعم", model_replies=[{"action": "chat", "message": "ok"}])
+        self.assertFalse(self.env["res.partner"].search([("name", "=", "Mine Co")]))
+        self.assertTrue(row.exists())
 
     # 5. Failures are logged without leaking data -------------------------------------------
 

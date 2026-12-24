@@ -43,7 +43,8 @@ class TestMailBot(TransactionCase):
         replies = iter(model_replies)
         with patch(CALL, side_effect=lambda *a, **k: next(replies)):
             for text in messages:
-                channel.message_post(body=text, message_type="comment", subtype_xmlid="mail.mt_comment")
+                # Discuss posts through a sudo() channel, so the bot is tested the same way.
+                channel.sudo().message_post(body=text, message_type="comment", subtype_xmlid="mail.mt_comment")
         bot_messages = channel.message_ids.filtered(lambda m: m.author_id == odoobot).sorted("id")
         return [logic.normalize_digits(_message_text(m.body)) for m in bot_messages]
 

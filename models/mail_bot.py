@@ -100,12 +100,16 @@ class MailBot(models.AbstractModel):
         api_key = self._get_groq_api_key()
         # Odoo passes `body` lower-cased; names should reach the model as the user typed them.
         text = _message_text((values or {}).get("body") or body)
-        if not api_key or not text:
+        # Only internal users: they are the ones with access to the pending actions.
+        if not api_key or not text or not self.env.user.has_group("base.group_user"):
             return super()._get_answer(record, body, values, command)
+        # Discuss posts through a sudo() channel, which would skip every access right and record rule.
+        self = self.with_env(self.env(su=False)).with_context(ai_bot_thread=(record._name, record.id))
 
-        # A plain yes or no is answered from the last summary the bot showed, never by the model.
+        # A plain yes or no is answered from the action stored with the last summary, never by the model.
+        # Any message uses it up, so a yes only confirms the summary right before it, and only once.
+        pending = self._pop_pending()
         if logic.is_approval(text) or logic.is_rejection(text):
-            pending = self._last_confirmation(record)
             if pending:
                 if logic.is_rejection(text):
                     return self._format_bot_message("تمام، لغيت العملية.")
@@ -147,26 +151,42 @@ class MailBot(models.AbstractModel):
 
     def _get_conversation_history(self, record):
         odoobot = self._odoobot_partner_id()
-        messages = record.message_ids.filtered(
-            lambda m: m.message_type == "comment" and m.body
-        ).sorted(lambda m: (m.date, m.id))[-HISTORY_MESSAGES:]
+        messages = self.env["mail.message"].search(
+            [("model", "=", record._name), ("res_id", "=", record.id), ("message_type", "=", "comment"), ("body", "!=", False)],
+            order="date desc, id desc", limit=HISTORY_MESSAGES,
+        )
         history = []
-        for msg in messages:
+        for msg in reversed(messages):
             content = _message_text(msg.body)
-            if content:
-                history.append({"role": "assistant" if msg.author_id.id == odoobot else "user", "content": content})
+            if not content:
+                continue
+            if msg.author_id.id == odoobot:
+                history.append({"role": "assistant", "content": logic.redact(content)})
+            else:
+                history.append({"role": "user", "content": content})
         return history
 
-    def _last_confirmation(self, record):
-        """The operation in the bot's most recent message, if that message is a summary awaiting a yes."""
-        odoobot = self._odoobot_partner_id()
-        # Messages from the same second share a date; the id keeps them in the order they were posted.
-        bot_messages = record.message_ids.filtered(
-            lambda m: m.message_type == "comment" and m.body and m.author_id.id == odoobot
-        ).sorted(lambda m: (m.date, m.id))
-        if not bot_messages:
+    # The pending action --------------------------------------------------------------------
+
+    def _pop_pending(self):
+        """The action this user was last asked to confirm in this thread. It is removed."""
+        res_model, res_id = self.env.context["ai_bot_thread"]
+        row = self.env["mail.bot.pending"].search(
+            [("user_id", "=", self.env.uid), ("res_model", "=", res_model), ("res_id", "=", res_id)]
+        )
+        if not row:
             return None
-        return logic.parse_confirmation(_message_text(bot_messages[-1].body))
+        pending = {"operation": row.operation, "data": row.data}
+        row.unlink()
+        return pending
+
+    def _propose(self, operation, data, details=None):
+        """Store what a yes will save and return the summary written from that stored data."""
+        res_model, res_id = self.env.context["ai_bot_thread"]
+        row = self.env["mail.bot.pending"].create(
+            {"res_model": res_model, "res_id": res_id, "operation": operation, "data": logic.clean_data(data)}
+        )
+        return logic.format_confirmation(operation, row.data, details=details)
 
     def _format_bot_message(self, message):
         if message is None:
@@ -219,7 +239,7 @@ class MailBot(models.AbstractModel):
         if operation not in logic.OPERATION_LABELS:
             return "مش عارف أعمل العملية دي."
         # Totals and record ids in the summary come from Odoo, never from the model's reply.
-        data = {k: v for k, v in (data or {}).items() if k not in logic.COMPUTED_FIELDS}
+        data = {k: v for k, v in logic.clean_data(data).items() if k not in logic.COMPUTED_FIELDS}
         if operation not in ORDER_MODELS:
             data = {k: v for k, v in data.items() if k not in logic.ID_FIELDS}
         missing = logic.missing_data_message(operation, data)
@@ -229,7 +249,7 @@ class MailBot(models.AbstractModel):
             return self._order_confirmation(operation, data)
         if operation in LIBRARY_LOOKUPS:
             return self._library_confirmation(operation, data)
-        return logic.format_confirmation(operation, data)
+        return self._propose(operation, data)
 
     def _library_confirmation(self, operation, data):
         """Find the author or book first, so the summary shows the record a yes will save on."""
@@ -248,14 +268,14 @@ class MailBot(models.AbstractModel):
             if not author:
                 return self._not_found_reply("المؤلف", data["author_name"], None, options)
             data.update(author_name=author.name, author_id=author.id)
-        return logic.format_confirmation(operation, data)
+        return self._propose(operation, data)
 
     def _update_author_confirmation(self, data):
         author, options = self._find("library.author", data["name"])
         if not author:
             return self._not_found_reply("المؤلف", data["name"], None, options)
         data.update(name=author.name, author_id=author.id)
-        return logic.format_confirmation("update_author", data)
+        return self._propose("update_author", data)
 
     def _order_confirmation(self, operation, data):
         """Find the customer and product first, so the summary shows the records a yes will use."""
@@ -300,7 +320,7 @@ class MailBot(models.AbstractModel):
             "product_id": self._record_details(product),
             "total": preview.currency_id.symbol or "",
         }
-        return logic.format_confirmation(operation, summary, details=details)
+        return self._propose(operation, summary, details)
 
     def _order_vals(self, operation, partner, product, qty, line_name=None, price=None):
         if operation == "create_quotation":
@@ -554,10 +574,11 @@ class MailBot(models.AbstractModel):
     def _rate_limit_reply(self, record, text):
         """Keep the most common flow, building a quotation, working without the model."""
         normalized = logic.normalize_arabic(text)
-        history = " ".join(logic.normalize_arabic(h["content"]) for h in self._get_conversation_history(record)[-6:])
+        messages = self._get_conversation_history(record)
+        history = " ".join(logic.normalize_arabic(h["content"]) for h in messages[-6:])
         if "عرض سعر" not in normalized and "عرض سعر" not in history:
             return "الخدمة عليها ضغط دلوقتي، ابعت الرسالة تاني بعد ثواني."
-        user_text = "\n".join(h["content"] for h in self._get_conversation_history(record)[-8:] if h["role"] == "user") + "\n" + text
+        user_text = "\n".join(h["content"] for h in messages[-8:] if h["role"] == "user") + "\n" + text
         data = {}
         partner = self._name_in_text("res.partner", user_text)
         product = self._name_in_text("product.product", user_text, [("sale_ok", "=", True)])

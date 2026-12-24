@@ -1,8 +1,9 @@
 """Text handling for the bot, kept free of Odoo so it can be tested on its own.
 
 The confirmation summary is the contract between the bot and the user: whatever is written in
-it is exactly what gets saved when the user says yes. `format_confirmation` writes it and
-`parse_confirmation` reads it back, and the tests check that one undoes the other.
+it is exactly what gets saved when the user says yes. `clean_data` normalises an operation's data,
+the module stores that, and `format_confirmation` writes the summary from it. A summary is never
+read back from a message.
 
 For orders the summary carries the id of the customer and product that were matched, so a yes
 saves the order on exactly the records that were shown, and the totals Odoo computed for it.
@@ -53,6 +54,12 @@ FIELD_LABELS = {
 NUMERIC_FIELDS = {"qty", "price", "untaxed", "total", "stock"}
 MONEY_FIELDS = {"price", "untaxed", "total"}
 ID_FIELDS = {"partner_id", "product_id", "author_id", "book_id"}
+# Stands for a phone or email left out of the history sent to the model.
+HIDDEN = "[محذوف]"
+EMAIL = re.compile(r"[^\s|<>@]+@[^\s|<>@]+\.\w+")
+LABELLED_PHONE = re.compile(r"(📞(?: التليفون:)?)[ \t]*[^|\n]+")
+# Six digits or more, not part of a reference (S00023), a record id (#14) or an amount (1234567.00).
+LONG_NUMBER = re.compile(r"(?<![\w#.])\+?\d(?:[ ()-]?\d){5,}(?!\w|\.\d)")
 # Worked out by the system for the summary, never taken from the model.
 COMPUTED_FIELDS = {"untaxed", "total"}
 
@@ -234,6 +241,14 @@ def missing_data_message(operation, data):
     return "لسه محتاج: %s\n%s" % ("، ".join(missing), MISSING_HINTS.get(operation, "كمّل البيانات الناقصة الأول."))
 
 
+# What leaves Odoo ----------------------------------------------------------------------------
+
+def redact(text):
+    """Remove phone numbers and emails from a bot reply before it goes back to the model."""
+    text = LABELLED_PHONE.sub(r"\1 " + HIDDEN, EMAIL.sub(HIDDEN, text))
+    return LONG_NUMBER.sub(HIDDEN, text)
+
+
 # The confirmation summary --------------------------------------------------------------------
 
 def format_money(value):
@@ -251,11 +266,33 @@ def _format_value(key, value):
     return " ".join(str(value).splitlines())
 
 
+def clean_data(data) -> dict[str, object]:
+    """Only known fields with a value: numbers as numbers, text on one line."""
+    clean = {}
+    for key in FIELD_LABELS:
+        value = (data or {}).get(key)
+        if value in (None, "", 0) or HIDDEN in str(value):
+            continue
+        if key in NUMERIC_FIELDS | ID_FIELDS:
+            # "1,200" is 1200. A comma left after that is not guessed at: the field is asked for again.
+            digits = re.sub(r"(?<=\d)[,٬](?=\d{3}(?!\d))", "", normalize_digits(str(value)))
+            number = None if re.search(r"\d[,٬]\d", digits) else re.search(r"[-+]?\d+(?:\.\d+)?", digits)
+            if not number:
+                continue
+            raw = number.group(0)
+            value = float(raw) if "." in raw else int(raw)
+        else:
+            value = " ".join(str(value).splitlines()).strip()
+        if value not in ("", 0):
+            clean[key] = value
+    return clean
+
+
 def format_confirmation(operation, data, extra_lines=(), details=None) -> str:
     """The summary shown before any write. Only known fields with a value are listed.
 
     `details` maps a field to text shown after its value (a phone number next to a customer id,
-    a currency after a total). It helps the user recognise the record and is not read back.
+    a currency after a total). It helps the user recognise the record and is not stored.
     """
     details = details or {}
     lines = ["تأكيد العملية 🔍", OPERATION_LABELS[operation], ""]
@@ -267,40 +304,3 @@ def format_confirmation(operation, data, extra_lines=(), details=None) -> str:
     lines.extend(extra_lines)
     lines += ["", CONFIRM_FOOTER]
     return "\n".join(lines)
-
-
-def parse_confirmation(text) -> dict | None:
-    """Read a summary written by `format_confirmation` back into {operation, data}.
-
-    Returns None for anything that is not a complete summary, so a reply can only ever confirm
-    what was actually shown to the user.
-    """
-    if not text or CONFIRM_MARKER not in text:
-        return None
-    by_label = {label: op for op, label in OPERATION_LABELS.items()}
-    by_field = {label: field for field, label in FIELD_LABELS.items()}
-    operation, data = None, {}
-    for line in (l.strip() for l in text.splitlines()):
-        if line in by_label:
-            operation = by_label[line]
-            continue
-        if ":" not in line:
-            continue
-        key, value = (part.strip() for part in line.split(":", 1))
-        field = by_field.get(key)
-        if not field or not value:
-            continue
-        if field in ID_FIELDS:
-            number = re.search(r"#(\d+)", normalize_digits(value))
-            if number:
-                data[field] = int(number.group(1))
-        elif field in NUMERIC_FIELDS:
-            number = re.search(r"[-+]?\d+(?:\.\d+)?", normalize_digits(value))
-            if number:
-                raw = number.group(0)
-                data[field] = float(raw) if "." in raw else int(raw)
-        else:
-            data[field] = value
-    if not operation:
-        return None
-    return {"operation": operation, "data": data}

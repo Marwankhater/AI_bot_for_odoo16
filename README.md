@@ -25,9 +25,11 @@ The module inherits `mail.bot`, so the bot stays where it already was, in Discus
 - Prices and totals come from Odoo itself, computed on an unsaved order, so pricelist, taxes and
   fiscal position are real. If the total would differ at save time, nothing is saved and a fresh
   summary is shown.
-- A yes saves exactly the summary that was shown, inside a savepoint, as the user who wrote the
-  message and with that user's access rights. A record deleted between the summary and the yes is
-  refused.
+- The action behind a summary is stored in Odoo (`mail.bot.pending`, one per user and chat, visible
+  only to that user), and the summary is written from that stored data. A yes saves that data and
+  nothing else, inside a savepoint, as the user who wrote the message and with that user's access
+  rights. Text written by the model is never read back as an action. A yes works once, and only
+  right after the summary. A record deleted between the summary and the yes is refused.
 - When Groq rate-limits, the common flows are handled locally so the chat does not break.
 
 One confirmed quotation, from the demo library module:
@@ -68,6 +70,19 @@ OdooBot:          تمام! عرض السعر اتعمل ✅
                   🧮 الإجمالي شامل الضريبة: 1778.40 LE
 ```
 
+## What is sent to the provider
+
+Each message that is not a yes or no to a summary sends this to Groq:
+
+- the system prompt and the message itself, as typed;
+- up to the last 14 comments of that chat (or of the record's chatter, when the bot is mentioned
+  there), including other people's.
+
+Phone numbers and emails are removed from the bot's own earlier replies before they are sent. Names,
+record ids, products, quantities, prices and totals in those replies are sent. Messages written by
+people are sent unchanged, including any phone number or email in them. The redaction is pattern
+matching, not a guarantee: do not use the bot for data that must not leave your server.
+
 ## Setup
 
 Odoo 16 Community with `mail`, `sale_management` and `purchase`.
@@ -88,12 +103,12 @@ Without a key the bot behaves like the normal OdooBot.
 Two suites, both on every push (`.github/workflows/tests.yml`):
 
 ```bash
-cd tests_unit && pytest        # 59 tests, no Odoo needed
+cd tests_unit && pytest        # 61 tests, no Odoo needed
 ```
 
 The logic suite covers summaries, yes and no, required fields, totals and name matching. The Odoo
-suite runs inside Odoo 16 with the model replaced by a stub, so it needs no key and no network: 44
-tests, 19 of them on security. They check company isolation with forged ids, write rights apart from
+suite runs inside Odoo 16 with the model replaced by a stub, so it needs no key and no network: 49
+tests, 20 of them in the security file. They check company isolation with foreign ids, write rights apart from
 read rights, no superuser path, nothing written before a yes, and refusals logged without record data.
 CI installs a minimal `library_stub` so the author and book paths run inside Odoo too.
 

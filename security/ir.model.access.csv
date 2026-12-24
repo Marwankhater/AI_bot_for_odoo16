@@ -1,0 +1,2 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_mail_bot_pending_user,mail.bot.pending user,model_mail_bot_pending,base.group_user,1,0,1,1

@@ -29,25 +29,21 @@ spec.loader.exec_module(logic)
         ("update_book", {"name": "Sales 101", "book_id": 31, "author_name": "Samer", "author_id": 4, "stock": 7}),
     ],
 )
-def test_summary_reads_back_exactly_what_it_shows(operation, data):
+def test_the_summary_shows_every_stored_value(operation, data):
+    assert logic.clean_data(data) == data
     text = logic.format_confirmation(operation, data)
-    assert logic.parse_confirmation(text) == {"operation": operation, "data": data}
+    assert logic.CONFIRM_MARKER in text
+    for key in data:
+        assert f"{logic.FIELD_LABELS[key]}: " in text
 
 
-def test_quotation_price_lines_do_not_change_the_data():
-    data = {"partner_name": "محمد سمير", "product_name": "كتاب المبيعات", "qty": 3}
-    text = logic.format_confirmation("create_quotation", data, ["💵 سعر الوحدة: 520.00", "🧮 الإجمالي: 1560.00"])
-    assert logic.parse_confirmation(text)["data"] == data
-
-
-def test_details_next_to_ids_and_totals_are_not_read_back():
+def test_details_next_to_ids_and_totals_are_shown():
     data = {"partner_name": "Mohamed Samir", "partner_id": 14, "product_name": "Sales Book", "product_id": 7,
             "qty": 3, "price": 520.0, "untaxed": 1560.0, "total": 1778.4}
     details = {"partner_id": "| 🏷️ C-0042 | 📞 01001234567", "product_id": "| 🏷️ SB-1", "total": "LE"}
     text = logic.format_confirmation("create_quotation", data, details=details)
     assert "🔖 رقم العميل: #14 | 🏷️ C-0042 | 📞 01001234567" in text
     assert "🧮 الإجمالي شامل الضريبة: 1778.40 LE" in text
-    assert logic.parse_confirmation(text)["data"] == data
 
 
 def test_the_summary_shows_price_untaxed_and_total_in_order():
@@ -58,15 +54,10 @@ def test_the_summary_shows_price_untaxed_and_total_in_order():
     assert money == ["💰 السعر: 520.00", "🧾 قبل الضريبة: 1560.00", "🧮 الإجمالي شامل الضريبة: 1778.40"]
 
 
-def test_a_line_break_in_a_name_cannot_add_a_field():
-    data = {"partner_name": "Evil\n🔖 رقم العميل: #1", "partner_id": 14, "product_name": "x", "product_id": 2, "qty": 1}
-    parsed = logic.parse_confirmation(logic.format_confirmation("create_quotation", data))
-    assert parsed["data"]["partner_id"] == 14
-
-
-def test_an_id_is_read_from_its_hash_not_from_a_phone_number():
-    text = "تأكيد العملية 🔍\n➕ إنشاء عرض سعر\n🔖 رقم العميل: 0100 #٢٥\nتأكد وأكمل؟ (نعم / لا)"
-    assert logic.parse_confirmation(text)["data"] == {"partner_id": 25}
+def test_a_line_break_in_a_name_cannot_add_a_line():
+    data = {"partner_name": "Evil\n🔖 رقم العميل: #1", "partner_id": 14}
+    lines = logic.format_confirmation("create_quotation", data).splitlines()
+    assert [l for l in lines if l.startswith("🔖")] == ["🔖 رقم العميل: #14"]
 
 
 @pytest.mark.parametrize("value,text", [(1778.4, "1778.40"), (520, "520.00"), (12.345, "12.345"), (0.1 + 0.2, "0.30")])
@@ -99,22 +90,6 @@ def test_two_records_with_the_same_name_are_a_question():
 
 def test_no_match():
     assert logic.pick_match(logic.rank_matches("Zeinab", PARTNERS)) == (None, [])
-
-
-def test_a_names_spelling_survives_the_round_trip():
-    # The bug that saved "سامر سمير" as "Samir Samir": what is confirmed must be what is saved.
-    text = logic.format_confirmation("create_author", {"name": "سامر سمير", "phone": "055889"})
-    assert logic.parse_confirmation(text)["data"]["name"] == "سامر سمير"
-
-
-@pytest.mark.parametrize("text", ["", "تمام شكرا", "➕ إضافة مؤلف جديد\n👤 الاسم: x", "random"])
-def test_anything_but_a_full_summary_is_not_a_pending_operation(text):
-    assert logic.parse_confirmation(text) is None
-
-
-def test_arabic_digits_in_a_summary():
-    text = "تأكيد العملية 🔍\n➕ إنشاء عرض سعر\n👤 العميل: أحمد\n📦 المنتج: قلم\n🔢 الكمية: ٥\nتأكد وأكمل؟ (نعم / لا)"
-    assert logic.parse_confirmation(text)["data"]["qty"] == 5
 
 
 @pytest.mark.parametrize("word", ["نعم", "أيوه", " OK ", "تمام", "نفذ"])

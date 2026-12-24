@@ -274,7 +274,9 @@ def clean_data(data) -> dict[str, object]:
         if value in (None, "", 0) or HIDDEN in str(value):
             continue
         if key in NUMERIC_FIELDS | ID_FIELDS:
-            number = re.search(r"[-+]?\d+(?:\.\d+)?", normalize_digits(str(value)))
+            # "1,200" is 1200. A comma left after that is not guessed at: the field is asked for again.
+            digits = re.sub(r"(?<=\d)[,٬](?=\d{3}(?!\d))", "", normalize_digits(str(value)))
+            number = None if re.search(r"\d[,٬]\d", digits) else re.search(r"[-+]?\d+(?:\.\d+)?", digits)
             if not number:
                 continue
             raw = number.group(0)

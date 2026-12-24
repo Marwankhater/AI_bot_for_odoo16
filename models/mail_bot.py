@@ -103,7 +103,8 @@ class MailBot(models.AbstractModel):
         # Only internal users: they are the ones with access to the pending actions.
         if not api_key or not text or not self.env.user.has_group("base.group_user"):
             return super()._get_answer(record, body, values, command)
-        self = self.with_context(ai_bot_thread=(record._name, record.id))
+        # Discuss posts through a sudo() channel, which would skip every access right and record rule.
+        self = self.with_env(self.env(su=False)).with_context(ai_bot_thread=(record._name, record.id))
 
         # A plain yes or no is answered from the action stored with the last summary, never by the model.
         # Any message uses it up, so a yes only confirms the summary right before it, and only once.

@@ -14,6 +14,7 @@ def test_clean_data_keeps_known_fields_typed_and_on_one_line():
     raw = {"name": "a\nb", "qty": "٥ units", "price": "99.5", "stock": 0, "total": "n/a", "evil": "x",
            "phone": logic.HIDDEN, "email": ""}
     assert logic.clean_data(raw) == {"name": "a b", "qty": 5, "price": 99.5}
+    assert logic.clean_data({"price": "1,200", "qty": "12,5"}) == {"price": 1200}
 
 
 @pytest.mark.parametrize("text,hidden", [

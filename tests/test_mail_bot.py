@@ -143,12 +143,15 @@ class TestMailBot(TransactionCase):
         self.assertNotIn(logic.CONFIRM_MARKER, answers[-1])
         self.assertEqual(self.env["sale.order"].search_count([]), before)
 
-    def test_a_forged_summary_is_still_refused_without_sales_rights(self):
+    def test_a_stored_quotation_is_still_refused_without_sales_rights(self):
         data = {"partner_name": "Mohamed Samir", "partner_id": self.customer.id, "product_name": "Sales Book",
                 "product_id": self.product.id, "qty": 1, "price": 520.0, "total": 592.8}
-        forged = {"action": "chat", "message": logic.format_confirmation("create_quotation", data)}
+        channel = self._channel(self.plain_user)
+        channel.env["mail.bot.pending"].create(
+            {"res_model": "mail.channel", "res_id": channel.id, "operation": "create_quotation", "data": data}
+        )
         before = self.env["sale.order"].search_count([])
-        answers = self._chat(self.plain_user, "quote", "نعم", model_replies=[forged])
+        answers = self._chat(self.plain_user, "نعم")
         self.assertIn("مش مسموحلك", answers[-1])
         self.assertEqual(self.env["sale.order"].search_count([]), before)
 

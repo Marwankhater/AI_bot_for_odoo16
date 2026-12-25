@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Who gets the AI bot: administrators, plus anyone they tick it for. Everyone else has OdooBot. -->
+    <record id="group_ai_bot" model="res.groups">
+        <field name="name">AI Bot (management)</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+    <record id="base.group_system" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('ai_bot_for_odoo16.group_ai_bot'))]"/>
+    </record>
+</odoo>

@@ -20,12 +20,12 @@ class TestMailBot(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.env["ir.config_parameter"].sudo().set_param("ai_bot.groq_api_key", "test-key")
-        cls.salesman = new_test_user(cls.env, login="bot_salesman", groups="sales_team.group_sale_salesman,base.group_user")
-        cls.plain_user = new_test_user(cls.env, login="bot_plain", groups="base.group_user")
+        cls.salesman = new_test_user(cls.env, login="bot_salesman", groups="sales_team.group_sale_salesman,ai_bot_for_odoo16.group_ai_bot")
+        cls.plain_user = new_test_user(cls.env, login="bot_plain", groups="ai_bot_for_odoo16.group_ai_bot")
         cls.contact_manager = new_test_user(
-            cls.env, login="bot_contacts", groups="sales_team.group_sale_salesman,base.group_partner_manager,base.group_user"
+            cls.env, login="bot_contacts", groups="sales_team.group_sale_salesman,base.group_partner_manager,ai_bot_for_odoo16.group_ai_bot"
         )
-        cls.buyer = new_test_user(cls.env, login="bot_buyer", groups="purchase.group_purchase_user,base.group_user")
+        cls.buyer = new_test_user(cls.env, login="bot_buyer", groups="purchase.group_purchase_user,ai_bot_for_odoo16.group_ai_bot")
         cls.customer = cls.env["res.partner"].create({"name": "Mohamed Samir", "phone": "01001234567"})
         cls.vat = cls.env["account.tax"].create({"name": "VAT 14%", "amount": 14.0, "type_tax_use": "sale"})
         cls.purchase_vat = cls.env["account.tax"].create({"name": "Purchase VAT 14%", "amount": 14.0, "type_tax_use": "purchase"})
@@ -72,6 +72,18 @@ class TestMailBot(TransactionCase):
         self.assertEqual(order.order_line.product_uom_qty, 3)
         self.assertEqual(order.order_line.price_unit, 520.0)
         self.assertEqual(order.create_uid, self.salesman, "created as the user, not as the superuser")
+
+    def test_employee_outside_the_group_gets_the_standard_bot(self):
+        employee = new_test_user(self.env, login="bot_employee", groups="base.group_user")
+        with patch(CALL) as call:
+            channel = self._channel(employee)
+            channel.sudo().message_post(body="quotation", message_type="comment", subtype_xmlid="mail.mt_comment")
+        call.assert_not_called()
+        self.assertFalse(self._pending(employee))
+        self.assertFalse(self.env["mail.bot.pending"].with_user(employee).check_access_rights("read", False))
+
+    def test_administrators_have_the_ai_bot(self):
+        self.assertTrue(self.env.ref("base.user_admin").has_group("ai_bot_for_odoo16.group_ai_bot"))
 
     def test_model_asking_to_execute_still_gets_a_summary(self):
         execute = {"action": "execute_pending", "operation": "create_customer", "data": {"name": "Sneaky", "phone": "1"}}
@@ -261,7 +273,7 @@ class TestLibrary(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.env["ir.config_parameter"].sudo().set_param("ai_bot.groq_api_key", "test-key")
-        cls.librarian = new_test_user(cls.env, login="bot_librarian", groups="base.group_user")
+        cls.librarian = new_test_user(cls.env, login="bot_librarian", groups="ai_bot_for_odoo16.group_ai_bot")
         cls.taha = cls.env["library.author"].create({"name": "Taha Hussein", "phone": "0100"})
         cls.book = cls.env["library.book"].create({"name": "Al-Ayyam", "author_id": cls.taha.id, "price": 150})
 

@@ -100,8 +100,8 @@ class MailBot(models.AbstractModel):
         api_key = self._get_groq_api_key()
         # Odoo passes `body` lower-cased; names should reach the model as the user typed them.
         text = _message_text((values or {}).get("body") or body)
-        # Only internal users: they are the ones with access to the pending actions.
-        if not api_key or not text or not self.env.user.has_group("base.group_user"):
+        # Only the AI Bot group (management); everyone else gets the standard OdooBot.
+        if not api_key or not text or not self.env.user.has_group("ai_bot_for_odoo16.group_ai_bot"):
             return super()._get_answer(record, body, values, command)
         # Discuss posts through a sudo() channel, which would skip every access right and record rule.
         self = self.with_env(self.env(su=False)).with_context(ai_bot_thread=(record._name, record.id))

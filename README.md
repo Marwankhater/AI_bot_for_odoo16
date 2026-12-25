@@ -94,7 +94,9 @@ Odoo 16 Community with `mail`, `sale_management` and `purchase`.
 2. Restart Odoo, update the apps list, install "OdooBot AI".
 3. Settings > AI Bot (Groq) and paste a key from [console.groq.com](https://console.groq.com), or set
    `GROQ_API_KEY` in the server environment.
-4. Message OdooBot in Discuss.
+4. Settings > Users: tick **AI Bot (management)** for each person who should have it. Administrators
+   have it already; everyone else keeps the standard OdooBot.
+5. Message OdooBot in Discuss.
 
 Without a key the bot behaves like the normal OdooBot.
 

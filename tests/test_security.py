@@ -52,7 +52,7 @@ class TestCompanyIsolation(TransactionCase):
         cls.company_a = cls.env["res.company"].create({"name": "Branch A"})
         cls.company_b = cls.env["res.company"].create({"name": "Branch B"})
         cls.user_a = new_test_user(
-            cls.env, login="bot_branch_a", groups="sales_team.group_sale_salesman,base.group_user",
+            cls.env, login="bot_branch_a", groups="sales_team.group_sale_salesman,ai_bot_for_odoo16.group_ai_bot",
             company_id=cls.company_a.id, company_ids=[(6, 0, cls.company_a.ids)],
         )
         cls.partner_a = cls.env["res.partner"].create({"name": "Alpha Trading", "company_id": cls.company_a.id})
@@ -165,14 +165,14 @@ class TestRightsAndConfirmation(TransactionCase):
             "group_id": cls.library_editors.id,
             "perm_read": True, "perm_write": True, "perm_create": True, "perm_unlink": True,
         })
-        cls.sales_reader = new_test_user(cls.env, login="bot_sales_reader", groups="base.group_user")
+        cls.sales_reader = new_test_user(cls.env, login="bot_sales_reader", groups="ai_bot_for_odoo16.group_ai_bot")
         cls.sales_reader.groups_id = [(4, cls.sales_readers.id)]
-        cls.reader = new_test_user(cls.env, login="bot_book_reader", groups="base.group_user")
-        cls.editor = new_test_user(cls.env, login="bot_book_editor", groups="base.group_user")
+        cls.reader = new_test_user(cls.env, login="bot_book_reader", groups="ai_bot_for_odoo16.group_ai_bot")
+        cls.editor = new_test_user(cls.env, login="bot_book_editor", groups="ai_bot_for_odoo16.group_ai_bot")
         cls.editor.groups_id = [(4, cls.library_editors.id)]
         cls.power_user = new_test_user(
             cls.env, login="bot_power",
-            groups="sales_team.group_sale_salesman,purchase.group_purchase_user,base.group_partner_manager,base.group_user",
+            groups="sales_team.group_sale_salesman,purchase.group_purchase_user,base.group_partner_manager,ai_bot_for_odoo16.group_ai_bot",
         )
         cls.power_user.groups_id = [(4, cls.library_editors.id)]
         cls.customer = cls.env["res.partner"].create({"name": "Mohamed Samir", "phone": "01001234567"})
